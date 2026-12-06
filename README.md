@@ -4,10 +4,10 @@ This repository provides the R code produced for the poster "A Hidden Driver of 
 ## Content
 This repository contains the following folders:
 * Data: links to access ModE-RA data and official EA/WR index (link + file)
-* R_files: Rmd files. ***full*** for the complete analysis, ***short*** for the code producing only the results presented on the poster
-* R_pdf: knitted PDF of the Rmd files
 * Plots: Final plots and plots produced during the analysis that are not directly visible in the R_files and R_pdf because they get printed onto separate pdf files when the code runs.
 * Poster: PDF of the presented poster
+* R_files: Rmd files. ***full*** for the complete analysis, ***short*** for the code producing only the results presented on the poster
+* R_pdf: knitted PDF of the Rmd files
 
 ## Data
 The R code uses ModE-RA paleo-reanalysis data as well as the official EA/WR index from the NOAA Climate Prediction Center. Both data sets are publicly available.
