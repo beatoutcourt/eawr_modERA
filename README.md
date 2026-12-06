@@ -9,17 +9,9 @@ This repository contains the following folders:
 * R_files: Rmd files. ***full*** for the complete analysis, ***short*** for the code producing only the results presented on the poster
 * R_pdf: knitted PDF of the Rmd files
 
-## Data
-The R code uses ModE-RA paleo-reanalysis data as well as the official EA/WR index from the NOAA Climate Prediction Center. Both data sets are publicly available.
+## Use of AI
+Anthropic Claude (Sonnet 5.5) and OpenAI (GPT-6) were used as supports for coding purposes (mostly to render the code more efficient) and for grammar/spelling correction. The accuracy of all results was verified manually.
 
-ModE-RA: the data sets used are the 500 hPa geopotential height, precipitation, and 2m air temperature (1421-2008).
-https://doi.org/10.25921/e9ww-z810
-
-EA/WR official index: Historical index (January 1950 - October 2026)
-https://ftp.cpc.ncep.noaa.gov/wd52dg/data/indices/eawr_index.tim
-
-The version of the data set used for this analysis is also stored in the **Data** folder.
-
-# Contacts
+## Contacts
 Bea Cheda
 bea.cheda@students.unibe.ch
