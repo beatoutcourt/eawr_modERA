@@ -1,0 +1,1559 @@
+---
+title: "East Atlantic Western Russia Pattern in ModE-RA"
+author: "Egli, Z., Dupas, C. & Cheda, B."
+date: "2026-11-29"
+output:
+  pdf_document:
+    latex_engine: pdflatex
+  html_document:
+    df_print: paged
+header-includes:
+- \usepackage{pdflscape}
+- \usepackage{float}
+- \newcommand{\blandscape}{\begin{landscape}}
+- \newcommand{\elandscape}{\end{landscape}}
+---
+
+## Libraries
+
+```{r, results = "hide", message = FALSE}
+library(tidyverse)
+library(ggplot2)
+library(readr)
+library(maps)
+library(ncdf4)
+library(fields)
+library(RColorBrewer)
+library(abind)
+library(psych)
+library(lmtest)
+library(sandwich)
+library(terra)
+library(isoband)
+library(sf)
+```
+
+## Read files
+
+```{r}
+f1 <- nc_open("../Exercise-16102026/Data/ModE-RA_ensmean_temp2_abs_1420-2009.nc")
+f3 <- nc_open("../Exercise-16102026/Data/ModE-RA_ensmean_totprec_abs_1420-2009.nc")
+f4 <- nc_open("../Exercise-16102026/Data/ModE-RA_ensmean_geopoth_50000_abs_1420-2009.nc")
+f5 <- read.table(
+  "../Exercise-16102026/Data/eawr_index.tim.txt",
+  header = TRUE,
+  sep = "",
+  skip = 8,
+  colClasses = c("integer", "integer", "numeric")
+)
+```
+
+## Preprocessing
+
+```{r}
+# Dim
+time <- f4$dim[[1]]$vals
+lon <- f4$dim[[2]]$vals
+lat <- f4$dim[[3]]$vals
+
+# Extract variable
+gph <- ncvar_get(f4, varid = "geopotential_height")
+temp <- ncvar_get(f1,varid="temp2")
+prec <- ncvar_get(f3,varid="totprec")
+
+# Change time dim, put month at the end
+gph2 <- array(gph, dim = c(length(lon), length(lat), 12, length(time)/12))
+gph3 <- aperm(gph2, c(1,2,4,3))
+
+temp2 <- array(temp,dim=c(length(lon),length(lat),12,length(time)/12))
+temp3 <- aperm(temp2,c(1,2,4,3))
+
+prec2 <- array(prec,dim=c(length(lon),length(lat),12,length(time)/12))
+prec3 <- aperm(prec2,c(1,2,4,3))
+
+# Keep only >20°N
+lat_idx <- which(lat > 20)
+gph4 <- gph3[, lat_idx, , ]
+temp4 <- temp3[, lat_idx, , ]
+prec4 <- prec3[, lat_idx, , ]
+
+# New lat dim
+lat_w <- lat[lat_idx]
+
+# Years vector
+n.yr <- length(time)/12
+yr.all <- 1421:(1421 + n.yr - 1) 
+```
+
+### Boreal winter means (DJF) - entire period
+
+```{r}
+gph5 <- abind(gph4[, , -length(time)/12, 12], gph4[, , -1, 1:2], along = 4)
+gph.djf <- apply(gph5[, , , 1:3], c(1:3), mean)
+
+temp5 <- abind(temp4[, , -length(time)/12, 12], temp4[, , -1, 1:2], along = 4)
+temp.djf <- apply(temp5[, , , 1:3], c(1:3), mean)
+
+prec5 <- abind(prec4[, , -length(time)/12, 12], prec4[, , -1, 1:2], along = 4)
+prec.djf <- apply(prec5[, , , 1:3], c(1:3), mean)
+```
+
+### Boreal winter means (DJF) - 1800:2008
+
+```{r}
+i.jf <- which(yr.all %in% 1800:2008) # jan-feb index
+i.d <- i.jf - 1 # dec index
+
+gph6 <- abind(gph4[, , i.d, 12], gph4[, , i.jf, 1:2], along = 4)
+gph.djf.800 <- apply(gph6[, , , 1:3], c(1:3), mean)
+
+temp6 <- abind(temp4[, , i.d, 12], temp4[, , i.jf, 1:2], along = 4)
+temp.djf.800 <- apply(temp6[, , , 1:3], c(1:3), mean)
+
+prec6 <- abind(prec4[, , i.d, 12], prec4[, , i.jf, 1:2], along = 4)
+prec.djf.800 <- apply(prec6[, , , 1:3], c(1:3), mean)
+```
+
+### Boreal winter means (JFM) - entire period
+
+```{r}
+gph.jfm <- apply(gph4[, , , 1:3], c(1:3), mean)
+temp.jfm <- apply(temp4[, , , 1:3], c(1:3), mean)
+prec.jfm <- apply(prec4[, , , 1:3], c(1:3), mean)
+```
+
+### Boreal winter means (JFM) - 1800:2008
+
+```{r}
+gph.jfm.800 <- apply(gph4[, , i.jf, 1:3], c(1:3), mean)
+temp.jfm.800 <- apply(temp4[, , i.jf, 1:3], c(1:3), mean)
+prec.jfm.800 <- apply(prec4[, , i.jf, 1:3], c(1:3), mean)
+```
+
+### November and December precipitation and temperature - full period and 1799:2007
+
+```{r}
+prec.nov <- prec4[, , , 11]
+prec.dec <- prec4[, , , 12]
+temp.nov <- temp4[, , , 11]
+temp.dec <- temp4[, , , 12]
+
+prec.nov.800 <- prec4[, , i.d, 11]
+prec.dec.800 <- prec4[, , i.d, 12]
+temp.nov.800 <- temp4[, , i.d, 11]
+temp.dec.800 <- temp4[, , i.d, 12]
+```
+
+### Scale precipitation (mm/month)
+
+```{r}
+prec.jfm.800 <- prec.jfm.800 *60*60*24*(31+28+30)/3
+prec.djf.800 <- prec.djf.800 *60*60*24*(31+28+30)/3
+prec.nov.800 <- prec.nov.800 *60*60*24*30
+prec.dec.800 <- prec.dec.800 *60*60*24*31
+```
+
+## Principal Component Analysis
+
+### Scale data
+
+```{r}
+gph.djf.s <- apply(gph.djf, c(1,2), scale)
+gph.djf.800.s <- apply(gph.djf.800, c(1,2), scale)
+gph.jfm.s <- apply(gph.jfm, c(1,2), scale)
+gph.jfm.800.s <- apply(gph.jfm.800, c(1,2), scale)
+```
+
+### Weight lat
+
+```{r}
+gph.djf.sw <- apply(gph.djf.s, c(1,2), "*", sqrt(cos(pi*lat_w/180)))
+gph.djf.800.sw <- apply(gph.djf.800.s, c(1,2), "*", sqrt(cos(pi*lat_w/180)))
+gph.jfm.sw <- apply(gph.jfm.s, c(1,2), "*", sqrt(cos(pi*lat_w/180)))
+gph.jfm.800.sw <- apply(gph.jfm.800.s, c(1,2), "*", sqrt(cos(pi*lat_w/180)))
+
+# Put year dim at front again
+gph.djf.sw <- aperm(gph.djf.sw, c(2, 3, 1))
+gph.djf.800.sw <- aperm(gph.djf.800.sw, c(2, 3, 1))
+gph.jfm.sw <- aperm(gph.jfm.sw, c(2, 3, 1))
+gph.jfm.800.sw <- aperm(gph.jfm.800.sw, c(2, 3, 1))
+```
+
+### Principal component
+
+```{r}
+# Create matrix
+gph.djf.mat <- matrix(gph.djf.sw, nrow = length(gph.djf.sw[, 1, 1]), ncol = length(lon)*length(lat_w))
+gph.djf.800.mat <- matrix(gph.djf.800.sw, nrow = length(gph.djf.800.sw[, 1, 1]), ncol = length(lon)*length(lat_w))
+gph.jfm.mat <- matrix(gph.jfm.sw, nrow = length(gph.jfm.sw[, 1, 1]), ncol = length(lon)*length(lat_w))
+gph.jfm.800.mat <- matrix(gph.jfm.800.sw, nrow = length(gph.jfm.800.sw[, 1, 1]), ncol = length(lon)*length(lat_w))
+
+# Principal component
+pc.djf.gph <- prcomp(gph.djf.mat, retx = TRUE, scale. = FALSE)
+pc.djf.gph.800 <- prcomp(gph.djf.800.mat, retx = TRUE, scale. = FALSE)
+pc.jfm.gph <- prcomp(gph.jfm.mat, retx = TRUE, scale. = FALSE)
+pc.jfm.gph.800 <- prcomp(gph.jfm.800.mat, retx = TRUE, scale. = FALSE)
+```
+
+### PCA functions (retrieval and rotation)
+
+```{r}
+# Function to retrieve unrotated loadings + time series
+retrieve_pca <- function(pc, k){
+  ve <- (pc$sdev^2 / sum(pc$sdev^2))[1:k]
+  maps <- array(NA_real_, dim = c(length(lon), length(lat_w), k))
+  
+  for(i in 1:k){
+    maps[, , i] <- matrix(pc$rotation[, i], 
+                          nrow = length(lon), 
+                          ncol = length(lat_w))
+  }
+  list(maps = maps,
+       time = pc$x[, 1:k],
+       var.exp = ve)
+}
+
+# Varimax rotation function
+rotate_pca <- function(pc, k){
+  L <- sweep(pc$rotation[, 1:k, drop = FALSE], 2, pc$sdev[1:k], "*")
+  vm <- varimax(L)
+  Z <- scale(pc$x[, 1:k, drop = FALSE])
+  sc <- Z %*% vm$rotmat
+  ld <- unclass(vm$loadings)
+  ve <- colSums(unclass(vm$loadings)^2) / sum(pc$sdev^2)
+  o <- order(ve, decreasing = TRUE)
+  list(loadings = ld[, o], scores = sc[, o], var.exp = ve[o], k = k)
+}
+
+# Retrieve the rotated loadings + time series
+retrieve_ld <- function(rot, lon, lat_w, unweight = FALSE){
+  
+  k <- rot$k
+  w <- rep(sqrt(cos(pi*lat_w/180)), each = length(lon))
+  
+  maps <- array(NA_real_, dim = c(length(lon), length(lat_w), k))
+  
+  for(i in 1:k){
+    v <- rot$loadings[, i]
+    if(unweight) v <- v / w
+    maps[, , i] <- matrix(v, nrow = length(lon), ncol = length(lat_w))
+  }
+  
+  list(maps = maps,
+       time = rot$scores[, 1:k],
+       var.exp = rot$var.exp)
+}
+```
+
+### Rotate 10 first PCs
+
+```{r}
+rot.gph.djf <- rotate_pca(pc.djf.gph, 10)
+rot.gph.djf.800 <- rotate_pca(pc.djf.gph.800, 10)
+rot.gph.jfm <- rotate_pca(pc.jfm.gph, 10)
+rot.gph.jfm.800 <- rotate_pca(pc.jfm.gph.800, 10)
+```
+
+### Retrieve (un)rotated loadings and time series
+
+```{r}
+# Retrieve unrotated gph loadings
+gph.djf.unrot.plot <- retrieve_pca(pc.djf.gph, 10)
+gph.djf.unrot.800.plot <- retrieve_pca(pc.djf.gph.800, 10)
+gph.jfm.unrot.plot <- retrieve_pca(pc.jfm.gph, 10)
+gph.jfm.unrot.800.plot <- retrieve_pca(pc.jfm.gph.800, 10)
+
+# Retrieve rotated, unweighted, gph loadings
+gph.djf.rot.plot <- retrieve_ld(rot.gph.djf, lon, lat_w)
+gph.djf.rot.800.plot <- retrieve_ld(rot.gph.djf.800, lon, lat_w)
+gph.jfm.rot.plot <- retrieve_ld(rot.gph.jfm, lon, lat_w)
+gph.jfm.rot.800.plot <- retrieve_ld(rot.gph.jfm.800, lon, lat_w)
+```
+
+## Plot PCA
+
+### Colors, levels, axis and data formatting
+
+```{r}
+# Color scale
+cols1 <- rev(brewer.pal(10, "RdBu"))
+
+# Levels functions
+fun_levels <- function(z, n = 10){
+  m <- max(abs(z))
+  step <- m / (n/2)
+  mag <- 10^floor(log10(step))
+  step2 <- c(0.5,1,1.5, 2,2.5,3,5,8,10)*mag
+  step <- step2[which(step2 >= step)[1]]
+  step * (-(n/2):(n/2))
+}
+
+# X and Y
+x <- lon
+y <- lat_w
+y_rev <- rev(lat_w) # for plots where reverting is needed
+```
+
+### Plot PC function
+
+```{r}
+# Plot function
+plot_pca <- function(x, y, z, ts, yrs, pc, var.expl, varname, cols, period,
+                     prefix = "RPC", season = "JFM"){
+  ox <- order(x)
+  oy <- order(y)
+  x <- x[ox]
+  y <- y[oy]
+  z <- z[ox, oy]
+  levs <- fun_levels(z, n = 10)
+  
+  plot.new()
+  plot.window(xlim = range(x), ylim = range(y), xaxs = "i", yaxs = "i")
+  .filled.contour(x, y, z, levels = levs, col = cols1)
+  
+  maps::map("world", interior = FALSE, add = TRUE)
+  axis(1)
+  axis(2)
+  box()
+  title(main = sprintf("%s - %s%d (%.1f%%)", 
+                       varname, prefix, pc, var.expl),
+        xlab = "Longitude [°E]",
+        ylab = "Latitude [°N]",
+        cex.main = 0.9, line = 2)
+  mtext(paste0(season, ", ", period),
+        side = 3, line = 0.6, cex = 0.7)
+  
+  
+  image.plot(zlim = range(levs), breaks = levs, col = cols, legend.only = TRUE,
+             smallplot = c(0.9, 0.93, 0.25, 0.8),
+             axis.args = list( at = levs,
+                               labels = format(round(levs, 2), nsmall = 2),
+                               cex.axis = 0.7))
+  
+  n <- length(cols)
+  plot(yrs, ts, type = "h", lwd = 2, lend = 1,
+       col = ifelse(ts >= 0, cols[n-2], cols[3]),
+       xlab = if (season == "DJF") "Year of Jan-Feb" else "Year",
+       ylab =  paste(prefix, "score"),
+       main = sprintf("%s - %s%d time series", varname, prefix, pc),
+       cex.main = 0.9)
+  abline(h = 0, col = "grey60", lty = 2)
+  
+}
+```
+
+### Lookup tables years and periods
+
+```{r}
+yrs.list <- list(djf     = yr.all[-1],
+                 djf.800 = yr.all[i.jf],
+                 jfm     = yr.all,
+                 jfm.800 = yr.all[yr.all %in% 1800:2008])
+
+per.list <- lapply(yrs.list, function(v) sprintf("%d-%d", min(v), max(v)))
+
+combos <- expand.grid(season = c("djf", "jfm"),
+                      per    = c("", ".800"),
+                      type   = c("unrot", "rot"),
+                      stringsAsFactors = FALSE)
+
+```
+
+### Create PDFs with all plots
+
+10 first PCs, rotated and unrotated, full period (1421-2008) and 1800:2008, DJF and JFM.
+
+```{r}
+for (j in seq_len(nrow(combos))) {
+  s    <- combos$season[j]                     # "djf" / "jfm"
+  p    <- combos$per[j]                        # "" / ".800"
+  ty   <- combos$type[j]                       # "unrot" / "rot"
+  key  <- paste0(s, p)                         # "djf", "djf.800", ...
+  
+  obj  <- get(paste0("gph.", s, ".", ty, p, ".plot"))   # e.g. gph.djf.rot.800.plot
+  yrs  <- yrs.list[[key]]
+  per  <- per.list[[key]]
+  pref <- if (ty == "rot") "RPC" else "PC"
+  fn   <- sprintf("gph_%s_%s%s.pdf", ifelse(ty == "rot", "rpc", "pc"), s, gsub("\\.", "_", p))
+
+  pdf(fn, width = 7, height = 9)
+  par(mfrow = c(2, 1), mar = c(4, 4, 4, 6))
+  for (i in 1:10) {
+    plot_pca(x, y, obj$maps[, , i], obj$time[, i], yrs,
+             pc = i, var.expl = 100 * obj$var.exp[i],
+             varname = "GPH", cols = cols1, period = per,
+             prefix = pref, season = toupper(s))
+  }
+  dev.off()
+}
+```
+
+## Correlation PCs and official EAWR index
+
+### Preprocess EAWR index
+
+```{r}
+# Mark -99.90 as NA
+f5$INDEX[f5$INDEX == -99.90] <- NA_real_
+
+# Keep JFM index values
+eawr_jfm_month <- subset(f5, MONTH %in% 1:3)
+
+# Index mean for JFM
+eawr_jfm <- aggregate(
+  INDEX ~ YEAR,
+  data = eawr_jfm_month,
+  FUN = function(z) {
+    if (length(z) == 3 && all(!is.na(z))) mean(z) else NA_real_
+  }
+)
+```
+
+### Combine (R)PCs and time series in df and merge with EAWR index
+
+```{r}
+# Rotated RPC7 - JFM 1800-2008
+rpc7.800 <- data.frame(
+  YEAR = yrs.list$jfm.800,
+  RPC7 = - gph.jfm.rot.800.plot$time[, 7] # invert sign to match usual index
+)
+
+# Rotated RPC1 - JFM 1800-2008
+rpc1.800 <- data.frame(
+  YEAR = yrs.list$jfm.800,
+  RPC1 = gph.jfm.rot.800.plot$time[, 1]
+)
+
+# Unrotated PC3 - JFM 1800-2008
+pc3.800 <- data.frame(
+  YEAR = yrs.list$jfm.800,
+  PC3 = gph.jfm.unrot.800.plot$time[, 3]
+)
+
+# Unrotated PC3 - JFM 1421-2008
+pc3 <- data.frame(
+  YEAR = yrs.list$jfm,
+  PC3 = gph.jfm.unrot.plot$time[, 3]
+)
+
+# Merge R(PC) data frames with the JFM-EAWR index and keep only common years
+rpc7_eawr <- merge(rpc7.800, eawr_jfm, by = "YEAR")
+rpc7_eawr <- rpc7_eawr[complete.cases(rpc7_eawr[, c("RPC7", "INDEX")]), ]
+
+rpc1_eawr <- merge(rpc1.800, eawr_jfm, by = "YEAR")
+rpc1_eawr <- rpc1_eawr[complete.cases(rpc1_eawr[, c("RPC1", "INDEX")]), ]
+
+pc3.800_eawr <- merge(pc3.800, eawr_jfm, by = "YEAR")
+pc3.800_eawr <- pc3.800_eawr[
+  complete.cases(pc3.800_eawr[, c("PC3", "INDEX")]), ]
+
+pc3_eawr <- merge(pc3, eawr_jfm, by = "YEAR")
+pc3_eawr <- pc3_eawr[
+  complete.cases(pc3_eawr[, c("PC3", "INDEX")]), ]
+```
+
+### Pearson correlations (time series and EAWR index)
+
+```{r}
+cor.test(rpc7_eawr$RPC7, rpc7_eawr$INDEX, method = "pearson")
+cor.test(rpc1_eawr$RPC1, rpc1_eawr$INDEX, method = "pearson")
+
+cor.test(pc3.800_eawr$PC3, pc3.800_eawr$INDEX, method = "pearson")
+cor.test(pc3_eawr$PC3, pc3_eawr$INDEX, method = "pearson")
+```
+
+### Retained pattern: RPC7 of JFM 1800:2008
+
+```{r}
+# Keep rotated RPC7 (JFM 1800-2008)
+rpc7 <- gph.jfm.rot.800.plot$time[, 7] 
+rpc7 <- -rpc7 # invert signs to match literature
+
+rpc7_pat_ts <- list(ld = - gph.jfm.rot.800.plot$maps[, , 7], # invert signs
+                    ts = - gph.jfm.rot.800.plot$time[, 7], # invert signs
+                    vex = 100*gph.jfm.rot.800.plot$var.exp[7],
+                    yrs = yrs.list$jfm.800,
+                    period = per.list$jfm.800)
+
+
+# Plot regression line with EAWR index
+plot(rpc7_eawr$RPC7, rpc7_eawr$INDEX,
+     xlab = "RPC7",
+     ylab = "JFM EAWR-Index",
+     main = "RPC7 und JFM EAWR (1950-2008)",
+     pch = 19)
+abline(lm(INDEX ~ RPC7, data = rpc7_eawr), col = "red", lwd = 2)
+```
+
+### Plot the pattern - polar projection
+
+```{r, message = FALSE}
+coast <- rnaturalearth::ne_coastline(scale = "medium", returnclass = "sf")
+
+plot_polar <- function(x, y, z, cols, main = "", lon0 = 0, lat_min = 30,
+                           levs = NULL, proj = "laea", fact = 4, grid = TRUE) {
+  if (is.null(levs)) levs <- fun_levels(z, n = 10)
+  old <- sf_use_s2(FALSE); on.exit(sf_use_s2(old))      # planar geometry ops in lon/lat
+  
+  ## 1. lat decreasing, crop latitudes
+  ox <- order(x); oy <- order(y, decreasing = TRUE)
+  x2 <- x[ox]; y2 <- y[oy]; z <- z[ox, oy]
+  ky <- y2 >= lat_min; y2 <- y2[ky]; z <- z[, ky, drop = FALSE]
+  z[!is.finite(z)] <- NA
+  
+  ## 2. close the longitude ring
+  nx <- length(x2)
+  z  <- rbind(z[nx, , drop = FALSE], z, z[1, , drop = FALSE])
+  x2 <- c(x2[nx] - 360, x2, x2[1] + 360)
+  
+  ## 3. spline-interpolate to a finer lon/lat grid (smooth contour geometry)
+  dx <- mean(diff(x2)); dy <- mean(abs(diff(y2)))
+  r  <- rast(t(z), crs = "EPSG:4326",
+             extent = ext(min(x2) - dx/2, max(x2) + dx/2,
+                          min(y2) - dy/2, max(y2) + dy/2))
+  rf <- resample(r, rast(ext(r), resolution = res(r) / fact, crs = "EPSG:4326"),
+                 method = "cubicspline")
+  zf <- as.matrix(rf, wide = TRUE)[nrow(rf):1, , drop = FALSE]  # rows = increasing lat
+  xf <- xFromCol(rf); yf <- rev(yFromRow(rf))
+  eps <- 1e-9 * diff(range(levs))
+  zf  <- pmin(pmax(zf, min(levs) + eps), max(levs) - eps)       # saturate outside range
+  
+  ## 4. filled contour polygons (vector), clipped to the map window, projected
+  crs_p <- sprintf("+proj=%s +lat_0=90 +lon_0=%s", proj, lon0)
+  ib <- isobands(xf, yf, zf, levels_low = levs[-length(levs)], levels_high = levs[-1])
+  pl <- st_sfc(iso_to_sfg(ib), crs = 4326) |> st_make_valid()
+  pl <- st_crop(pl, st_bbox(c(xmin = -180, xmax = 180, ymin = lat_min, ymax = 90),
+                            crs = st_crs(4326)))
+  pl <- st_transform(pl, crs_p)
+  
+  ## 5. plot frame from the outer circle
+  circ <- st_sfc(st_multipoint(cbind(seq(-180, 180, length.out = 361), lat_min)), crs = 4326) |>
+    st_transform(crs_p) |> st_coordinates()
+  plot.new()
+  plot.window(xlim = range(circ[, 1]), ylim = range(circ[, 2]), asp = 1)
+  
+  for (i in seq_along(pl)) if (!st_is_empty(pl[i]))
+    plot(pl[i], col = cols[i], border = NA, add = TRUE)
+  
+  cs <- st_crop(coast, c(xmin = -180, xmax = 180, ymin = lat_min, ymax = 90)) |>
+    st_transform(crs_p)
+  plot(st_geometry(cs), add = TRUE, lwd = 0.5)
+  
+  if (grid) {
+    for (la in seq(30, 80, by = 10)) if (la > lat_min) {
+      g <- st_sfc(st_linestring(cbind(seq(-180, 180, 2), la)), crs = 4326) |> st_transform(crs_p)
+      plot(g, add = TRUE, col = "grey60", lwd = 0.3, lty = 3)
+    }
+    for (lo in seq(-180, 150, by = 30)) {
+      g <- st_sfc(st_linestring(cbind(lo, seq(lat_min, 90, 2))), crs = 4326) |> st_transform(crs_p)
+      plot(g, add = TRUE, col = "grey60", lwd = 0.3, lty = 3)
+    }
+  }
+  polygon(circ[, 1], circ[, 2])                        # outer boundary
+  title(main = main, cex.main = 0.9)
+  
+  fields::image.plot(zlim = range(levs), breaks = levs, col = cols, legend.only = TRUE,
+                     smallplot = c(0.88, 0.91, 0.25, 0.75),
+                     axis.args = list(at = levs, cex.axis = 0.7))
+}
+plot_polar(lon, lat_w, rpc7_pat_ts$ld, cols1, main = "GPH - RPC7")
+```
+
+## Correlation of RPC7 with precipitation and temperature
+
+```{r}
+# Correlation at each grid point
+temp_cor <- apply(temp.jfm.800, c(1, 2), function(z) {
+  cor(z, rpc7, use = "complete.obs")
+})
+
+range(temp_cor)
+
+prec_cor <- apply(prec.jfm.800, c(1, 2), function(z) {
+  cor(z, rpc7, use = "complete.obs")
+})
+
+range(prec_cor)
+
+# Add p-values
+r_to_p <- function(r, n) {
+  t <- r * sqrt((n - 2) / (1 - r^2))
+  2 * pt(abs(t), df = n - 2, lower.tail = FALSE)
+}
+
+n <- length(rpc7)
+p_temp_cor <- r_to_p(temp_cor, n)
+p_prec_cor <- r_to_p(prec_cor, n)
+```
+
+### Prepare data for plotting
+
+```{r}
+# Revert z data
+prec_cor_plot <- prec_cor[, rev(1:length(lat_w))]
+temp_cor_plot <- temp_cor[, rev(1:length(lat_w))]
+p_prec_cor_plot <- p_prec_cor[, rev(1:length(lat_w))]
+p_temp_cor_plot <- p_temp_cor[, rev(1:length(lat_w))]
+
+# Color scales
+col_temp <- rev(brewer.pal(10,"RdBu"))
+col_prec <- brewer.pal(10,"BrBG")
+```
+
+### Correlation plot function
+
+```{r}
+plot_eawr_cor <- function(x, y, z, title, cols, 
+                      key_label = expression("(" * italic(r) * ")"),
+                      xlim = c(-50, 100), ylim = c(20, 80),
+                      p = NULL, alpha = 0.05){ 
+
+  kx <- x >= xlim[1] & x <= xlim[2]
+  ky <- y  >= ylim[1] & y  <= ylim[2]
+  x <- x[kx]; y <- y[ky]; z <- z[kx, ky, drop = FALSE]
+  if (!is.null(p)) p <- p[kx, ky, drop = FALSE]
+  
+  levs <- fun_levels(z, n = 10)
+  
+  if (!is.null(p)) z[!(p < alpha) | is.na(p)] <- NA
+  
+  filled.contour(x, y, z, 
+                 levels = levs,
+                 col = cols,
+                 xlab = "Longitude [°E]",
+                 ylab = "Latitude [°N]",
+                 main = title,
+                 cex.main = 0.9,
+                 plot.axes = {
+                   axis(1)
+                   axis(2)
+                   map("world", interior = TRUE, add = TRUE)
+                 },
+                 key.axes = axis(4, at = levs),
+                 key.title = title(main = key_label,
+                                   cex.main = 0.8, line = 1)
+  )
+}
+```
+
+### Correlation plot RPC7 with Temp
+
+```{r}
+plot_eawr_cor(x, 
+         y_rev, 
+         temp_cor_plot, 
+         "Correlation of Temperature with EAWR \nJFM 1800-2008",
+         col_temp,
+         p = p_temp_cor_plot)
+```
+
+### Correlation plot RPC7 with precipitation
+
+```{r}
+# Precipitation correlation plot
+plot_eawr_cor(x,
+         y_rev,
+         prec_cor_plot,
+         "Correlation of Precipitation with EAWR \nJFM 1800-2008",
+         col_prec,
+         p = p_prec_cor_plot)
+```
+
+## Regression of RCP7 on temp and precipitation
+
+### Function to retrieve p-value
+
+```{r}
+get_p <- function(fy, fx){
+  summary(lm(fy~fx))$coefficients[2,4]
+}
+```
+
+### Regression of EAWR time series on temperature (slope + p-value)
+
+```{r}
+reg_temp <- apply(temp.jfm.800, c(1,2), function(fy, fx) coef(lm(fy ~ fx))[2],
+                 fx = rpc7)
+
+p_temp <- apply(temp.jfm.800, c(1,2), get_p, fx = rpc7)
+```
+
+### Regression of EAWR time series on precipitation (slope + p-value)
+
+```{r}
+reg_prec <- apply(prec.jfm.800, c(1,2), function(fy, fx) coef(lm(fy ~ fx))[2],
+                  fx = rpc7)
+p_prec <- apply(prec.jfm.800, c(1,2), get_p, fx = rpc7)
+```
+
+### Revert lat for plotting
+
+```{r}
+reg_temp_plot <- reg_temp[, rev(1:length(lat_w))]
+p_temp_plot <- p_temp[, rev(1:length(lat_w))] 
+
+reg_prec_plot <- reg_prec[, rev(1:length(lat_w))]
+p_prec_plot <- p_prec[, rev(1:length(lat_w))]
+```
+
+### Regression plot - RCP7 on temperature
+
+```{r}
+plot_eawr_cor(x = x,
+         y = y_rev,
+         z = reg_temp_plot,
+         title = "Regression of EAWR Time Series on Temperature \nJFM 1800-2008",
+         key_label = "[mm/month]",
+         cols = col_temp,
+         p = p_temp_plot
+         )
+```
+
+### Regression plot - RCP7 on precipitation
+
+```{r}
+plot_eawr_cor(x = x,
+         y = y_rev,
+         z = reg_prec_plot,
+         title = "Regression of EAWR Time Series on Precipitation \nJFM 1800-2008",
+         key_label = "[mm/month]",
+         cols = col_prec,
+         p = p_prec_plot)
+```
+
+## Temperature and precipitation anomalies
+
+### Reference period: 31-years running mean
+
+```{r}
+run_clim <- function(A, win = 30, align = c("trailing", "centered")) {
+  align <- match.arg(align)
+  d <- dim(A); n <- d[3]
+  X  <- matrix(A, nrow = d[1] * d[2])                 
+  cs <- cbind(0, t(apply(X, 1, cumsum)))              
+
+  i <- seq_len(n)
+  if (align == "trailing") {                          
+    lo <- pmax(1, i - win + 1); hi <- i
+  } else {                                          
+    h  <- win %/% 2
+    lo <- pmax(1, i - h); hi <- pmin(n, i + h)
+  }
+  clim <- sweep(cs[, hi + 1, drop = FALSE] - cs[, lo, drop = FALSE], 2, hi - lo + 1, "/")
+  array(clim, d)
+}
+```
+
+
+### Temperature and precipitation reference periods (1421-2008)
+
+```{r}
+temp_ref <- run_clim(temp.jfm, win = 30)
+prec_ref <- run_clim(prec.jfm, win = 30)
+```
+
+### Temperature and precipitation anomalies (1800-2008)
+
+```{r}
+temp_anom_full <- temp.jfm - temp_ref
+prec_anom_full <- prec.jfm - prec_ref
+
+temp_anom <- temp_anom_full[, , i.jf]
+prec_anom <- prec_anom_full[, , i.jf]
+```
+
+### 10th and 9th percentiles
+
+```{r}
+rpc7_limits <- quantile(rpc7, probs = c(0.10, 0.90), na.rm = TRUE)
+
+high_years <- which(rpc7 >= rpc7_limits[2])
+low_years  <- which(rpc7 <= rpc7_limits[1])
+
+temp_high <- apply(temp_anom[, , high_years, drop = FALSE],
+                   c(1, 2), mean, na.rm = TRUE)
+temp_low  <- apply(temp_anom[, , low_years, drop = FALSE],
+                   c(1, 2), mean, na.rm = TRUE)
+
+prec_high <- apply(prec_anom[, , high_years, drop = FALSE],
+                   c(1, 2), mean, na.rm = TRUE)
+prec_low  <- apply(prec_anom[, , low_years, drop = FALSE],
+                   c(1, 2), mean, na.rm = TRUE)
+
+# Full contrast
+temp_diff1 <- temp_high - temp_low
+prec_diff1 <- prec_high - prec_low
+```
+
+### Revert lat for plotting
+
+```{r}
+temp_high_plot <- temp_high[, rev(1:length(lat_w))]
+temp_low_plot <- temp_low[, rev(1:length(lat_w))]
+prec_high_plot <- prec_high[, rev(1:length(lat_w))]
+prec_low_plot <- prec_low[, rev(1:length(lat_w))]
+temp_diff1_plot <- temp_diff1[, rev(1:length(lat_w))]
+prec_diff1_plot <- prec_diff1[, rev(1:length(lat_w))]
+```
+
+### Plot function
+
+```{r}
+plot_eawr <- function(x, y, z, title, cols, key_label,
+                      xlim = c(-50, 100), ylim = c(20, 80)){ 
+  kx <- x >= xlim[1] & x <= xlim[2]
+  ky <- y  >= ylim[1] & y  <= ylim[2]
+  x <- x[kx]; y <- y[ky]; z <- z[kx, ky, drop = FALSE]
+  
+  levs <- fun_levels(z, n = 10)
+  
+  filled.contour(x, y, z, 
+                 levels = levs,
+                 col = cols,
+                 xlab = "Longitude [°E]",
+                 ylab = "Latitude [°N]",
+                 main = title,
+                 cex.main = 0.9,
+                 plot.axes = {
+                   axis(1)
+                   axis(2)
+                   map("world", interior = TRUE, add = TRUE)
+                 },
+                 key.axes = axis(4, at = levs),
+                 key.title = title(main = key_label,
+                                   cex.main = 0.8, line = 1)
+  )
+}
+```
+
+### Temperature anomalies plot - 90th percentile (positive EAWR)
+
+```{r}
+plot_eawr(x, y_rev, temp_high_plot,
+         "Temperature anomalies (K) for the 90th percentile of EAWR \nJFM 1800-2008",
+         col_temp,
+         key_label = "[K]")
+```
+
+### Temperature anomalies plot - 10th percentile (negative EAWR)
+
+```{r}
+plot_eawr(x, y_rev, temp_low_plot,
+          "Temperature anomalies (K) for the 10th percentile of EAWR \nJFM 1800-2008",
+          col_temp,
+          key_label = "[K]")
+```
+
+### Temperature anomalies - full constrast
+
+```{r}
+plot_eawr(x, y_rev, temp_diff1_plot,
+          "JFM Temperature difference: High minus Low RPC7\n1800-2008, percentile",
+          col_temp,
+          key_label = "[K]")
+```
+
+### Precipitation anomalies - 90th percentile (positive EAWR)
+
+```{r}
+plot_eawr(x, y_rev, prec_high_plot,
+          "Precipitation anomalies (mm/month) for the 90th percentile of EAWR \nJFM 1800-2008",
+          col_prec,
+          key_label = "[mm/month]")
+```
+
+### Precipitation anomalies - 10th percentile (low EAWR)
+
+```{r}
+plot_eawr(x, y_rev, prec_low_plot,
+          "Precipitation anomalies (mm/month) for the 10th percentile of EAWR \nJFM 1800-2008",
+          col_prec,
+          key_label = "[mm/month]")
+```
+
+### Precipitation anomalies - full contrast
+
+```{r}
+plot_eawr(x, y_rev, prec_diff1_plot,
+          "Precipitation anomalies: contrast for the 10th percentile of EAWR \nJFM 1800-2008",
+          col_prec,
+          key_label = "[mm/month]")
+```
+
+## Decadal and interannual variability
+
+### Form decades
+
+```{r}
+rpc7_dec <- data.frame(
+  YEAR = yrs.list$jfm.800,
+  RPC7 = rpc7
+)
+
+rpc7_dec$DECADE <- 10 * (rpc7_dec$YEAR %/% 10)
+
+eawr_jfm_dec <- eawr_jfm |> 
+  mutate(DECADE = 10 * (YEAR %/% 10))
+
+```
+
+### Decadal mean
+
+```{r}
+# Decadal mean, sd, and number of years
+rpc7_decadal <- aggregate(
+  RPC7 ~ DECADE,
+  data = rpc7_dec,
+  FUN = function(x) c(
+    mean = mean(x, na.rm = TRUE),
+    sd = sd(x, na.rm = TRUE),
+    n = sum(!is.na(x))
+  )
+)
+
+# Aggregated values into individual columns
+rpc7_decadal2 <- data.frame(
+  DECADE = rpc7_decadal$DECADE,
+  MEAN = rpc7_decadal$RPC7[, "mean"],
+  SD = rpc7_decadal$RPC7[, "sd"],
+  N = rpc7_decadal$RPC7[, "n"]
+)
+
+```
+
+### Decadal means - EAWR index
+
+```{r}
+# Decadal mean, sd, and number of years
+eawr_decadal <- aggregate(
+  INDEX ~ DECADE,
+  data = eawr_jfm_dec,
+  FUN = function(x) c(
+    mean = mean(x, na.rm = TRUE),
+    sd = sd(x, na.rm = TRUE),
+    n = sum(!is.na(x))
+  )
+)
+
+# Aggregated values into individual columns
+eawr_decadal2 <- data.frame(
+  DECADE = eawr_decadal$DECADE,
+  MEAN = eawr_decadal$INDEX[, "mean"],
+  SD = eawr_decadal$INDEX[, "sd"],
+  N = eawr_decadal$INDEX[, "n"]
+)
+```
+
+### Order decades by average - RPC7
+
+```{r}
+rpc7_decadal2[order(rpc7_decadal2$MEAN, decreasing = TRUE), ]
+```
+
+### Order decades by average - EAWR index
+
+```{r}
+eawr_decadal2[order(eawr_decadal2$MEAN, decreasing = TRUE), ]
+```
+
+### Order decades by internal variation
+
+```{r}
+rpc7_decadal2[order(rpc7_decadal2$SD, decreasing = TRUE), ][1:10, ]
+```
+
+### Compare with decades found in Krichak & Alpert (2005)
+
+```{r}
+dec_53_62 <- rpc7_dec |> 
+  filter(YEAR %in% c(1953:1962)) |> 
+  summarise(mean = mean(RPC7),
+            sd = sd(RPC7))
+
+dec_53_62
+
+dec_64_73 <- rpc7_dec |> 
+  filter(YEAR %in% c(1964:1973)) |> 
+  summarise(mean = mean(RPC7),
+            sd = sd(RPC7))
+
+dec_64_73
+
+dec_74_83 <- rpc7_dec |> 
+  filter(YEAR %in% c(1974:1983)) |> 
+  summarise(mean = mean(RPC7),
+            sd = sd(RPC7))
+
+dec_74_83
+
+dec_84_93 <- rpc7_dec |> 
+  filter(YEAR %in% c(1984:1993)) |> 
+  summarise(mean = mean(RPC7),
+            sd = sd(RPC7))
+
+dec_84_93
+```
+
+### Compare with EAWR index
+
+```{r}
+eawr_53_62 <- eawr_jfm |> 
+  filter(YEAR %in% c(1953:1962)) |> 
+  summarise(mean = mean(INDEX),
+            sd = sd(INDEX))
+
+eawr_53_62
+
+eawr_64_73 <- eawr_jfm |> 
+  filter(YEAR %in% c(1964:1973)) |> 
+  summarise(mean = mean(INDEX),
+            sd = sd(INDEX))
+
+eawr_64_73
+
+eawr_74_83 <- eawr_jfm |> 
+  filter(YEAR %in% c(1974:1983)) |> 
+  summarise(mean = mean(INDEX),
+            sd = sd(INDEX))
+
+eawr_74_83
+
+eawr_84_93 <- eawr_jfm |> 
+  filter(YEAR %in% c(1984:1993)) |> 
+  summarise(mean = mean(INDEX),
+            sd = sd(INDEX))
+
+eawr_84_93
+
+```
+
+### Plot decadal means RPC7
+
+```{r}
+plot(yrs, rpc7, type = "h", lwd = 3, lend = 1,
+       col = ifelse(rpc7 >= 0, cols1[8], cols1[3]),
+       xaxt = "n",
+       xlab = "Year",
+       ylab =  "RPC7 score",
+       ylim = c(-3.5, 3.5),
+       main = "JFM RPC7 and decadal means (1800-2008)",
+       cex.main = 0.9)
+axis(1, at = seq(1800, 2000, by = 10), cex.axis = 0.8, las = 1)
+abline(h = 0, col = "grey60", lty = 2)
+  
+# Decade averages shown as horizontal lines above each decade
+for (i in seq_len(nrow(rpc7_decadal2))) {
+  x0 <- rpc7_decadal2$DECADE[i]
+  x1 <- min(x0 + 9, max(rpc7_dec$YEAR))
+  
+  segments(
+    x0 = x0, y0 = rpc7_decadal2$MEAN[i],
+    x1 = x1, y1 = rpc7_decadal2$MEAN[i],
+    col = "black", lwd = 2
+  )
+}
+
+legend(
+  "bottomright",
+  legend = "Decadal mean",
+  cex = 0.8,
+  col = "black",
+  lwd = 2,
+  bty = "n",
+)
+
+```
+
+### Plot decadal means - EAWR index
+
+```{r}
+plot(
+  eawr_jfm$YEAR, eawr_jfm$INDEX,
+  col = ifelse(eawr_jfm$INDEX >= 0, cols1[8], cols1[3]),
+  type = "h",
+  lwd = 3,
+  lend = 1,
+  xaxt = "n",
+  xlab = "Year",
+  ylab = "EAWR Index",
+  ylim = c(-3.5, 3.5),
+  main = "JFM EAWR Index and decadal means (1800-2008)"
+)
+axis(1, at = seq(1950, 2026, by = 10), cex.axis = 0.8, las = 1)
+
+abline(h = 0, col = "grey50", lty = 2)
+
+# Decade averages shown as horizontal lines above each decade
+for (i in seq_len(nrow(eawr_decadal))) {
+  x0 <- eawr_decadal2$DECADE[i]
+  x1 <- min(x0 + 9, max(eawr_jfm_dec$YEAR))
+  
+  segments(
+    x0 = x0, y0 = eawr_decadal2$MEAN[i],
+    x1 = x1, y1 = eawr_decadal2$MEAN[i],
+    col = "black", lwd = 2
+  )
+}
+
+legend(
+  "bottomright",
+  legend = "Decadal mean",
+  col = "black",
+  cex = 0.8,
+  lwd = 2,
+  bty = "n",
+)
+
+
+```
+
+## Trends
+
+### Check linear long-term trends (RPC7 1800-2008 \| EAWR 1950-2026)
+
+```{r}
+rpc7_trend <- lm(RPC7 ~ YEAR, data = rpc7.800)
+summary(rpc7_trend)
+
+eawr_trend <- lm(INDEX ~ YEAR, data = eawr_jfm)
+summary(eawr_trend)
+```
+
+### Check linear long-term trends (1950-2008)
+
+```{r}
+rpc7_trend <- lm(RPC7 ~ YEAR, data = rpc7.800 |> filter(YEAR %in% c(1950:2008)))
+summary(rpc7_trend)
+
+eawr_trend <- lm(INDEX ~ YEAR, data = eawr_jfm |> filter(YEAR %in% c(1950:2008)))
+summary(eawr_trend)
+```
+
+## Strong EAWR events
+
+From both indices (time series RPC7 and official index) following years stand out:
+
+- Strongly negative: 1915, 1951, 1955, 1970, 1984, 1988
+
+- Strongly positive: 1905, 1911, 1929, 1959, 1964
+
+### Strongly negative EAWR (from Ionita et al. (2014))
+
+```{r}
+# Index strong years
+neg_idx <- which(yrs.list$jfm.800 %in% c(1915, 1951, 1955, 1970, 1984, 1988))
+
+pos_idx <- which(yrs.list$jfm.800 %in% c(1905, 1911, 1929, 1959, 1964))
+
+# Keep strong years
+rpc7_neg <- rpc7[neg_idx]
+rpc7_pos <- rpc7[pos_idx]
+
+# Keep strong years in official index
+eawr_neg <- f5 |> 
+  filter(YEAR %in% c(1915, 1951, 1955, 1970, 1984, 1988)) |> 
+  filter(MONTH %in% c(12, 1, 2, 3))
+
+eawr_pos <- f5 |> 
+  filter(YEAR %in% c(1905, 1911, 1929, 1959, 1964)) |> 
+  filter(MONTH %in% c(12, 1, 2, 3))
+
+
+# Extract anomalies for the strong years
+prec_anom_neg <- prec_anom[, , neg_idx]
+prec_anom_pos <- prec_anom[, , pos_idx]
+temp_anom_neg <- temp_anom[, , neg_idx]
+temp_anom_pos <- temp_anom[, , pos_idx]
+
+```
+
+### Revert lat for plotting
+
+```{r}
+prec_anom_neg_plot <- prec_anom_neg[, rev(1:length(lat_w)), ]
+prec_anom_pos_plot <- prec_anom_pos[, rev(1:length(lat_w)), ]
+temp_anom_neg_plot <- temp_anom_neg[, rev(1:length(lat_w)), ]
+temp_anom_pos_plot <- temp_anom_pos[, rev(1:length(lat_w)), ]
+```
+
+
+### Plot all anomalies (PDF files)
+
+```{r}
+yrs_neg <- yrs.list$jfm.800[neg_idx]
+yrs_pos <- yrs.list$jfm.800[pos_idx]
+
+sets <- list(
+  prec_neg = list(arr = prec_anom_neg_plot, yrs = yrs_neg, var = "Precipitation",
+                  phase = "negative", cols = col_prec, key = "[mm/month]"),
+  prec_pos = list(arr = prec_anom_pos_plot, yrs = yrs_pos, var = "Precipitation",
+                  phase = "positive", cols = col_prec, key = "[mm/month]"),
+  temp_neg = list(arr = temp_anom_neg_plot, yrs = yrs_neg, var = "Temperature",
+                  phase = "negative", cols = col_temp, key = "[K]"),
+  temp_pos = list(arr = temp_anom_pos_plot, yrs = yrs_pos, var = "Temperature",
+                  phase = "positive", cols = col_temp, key = "[K]")
+)
+
+for (nm in names(sets)) {
+  s <- sets[[nm]]
+  stopifnot(dim(s$arr)[3] == length(s$yrs)) 
+  pdf(sprintf("eawr_anom_%s.pdf", nm), width = 8, height = 6)
+  for (i in seq_along(s$yrs)) {
+    plot_eawr(x, y_rev, s$arr[, , i],
+              title = sprintf("JFM %s anomalies, %d (%s EAWR)", s$var, s$yrs[i], s$phase),
+              cols = s$cols, key_label = s$key)
+  }
+  
+  comp <- apply(s$arr, c(1, 2), mean, na.rm = TRUE)
+  plot_eawr(x, y_rev, comp,
+            title = sprintf("JFM %s anomalies, composite of %d %s EAWR winters",
+                            s$var, length(s$yrs), s$phase),
+            cols = s$cols, key_label = s$key)
+  dev.off()
+}
+
+
+```
+
+
+## Analysis of months preceding EAWR
+
+According to Liu et al. (2014) the snow cover southwest of the Hudson Bay is positively correlated with EAWR. ModE-RA does not have snow depth data, so the best proxies are precipitation and temperature.
+
+Analysis (correlation and anomalies) for the entire period and for strong EAWR years (1969/70, 1976/77, 1978/79).
+
+### Reference and anomalies (Nov. and Dec. preceding JFM)
+
+```{r}
+# Reference Period: 31-years running mean
+temp_nov_ref <- run_clim(temp.nov, win = 30)
+prec_nov_ref <- run_clim(prec.nov, win = 30)
+temp_dec_ref <- run_clim(temp.dec, win = 30)
+prec_dec_ref <- run_clim(prec.dec, win = 30)
+
+# Compute anomalies
+temp_nov_anom_full <- temp.nov - temp_nov_ref
+prec_nov_anom_full <- prec.nov - prec_nov_ref
+temp_dec_anom_full <- temp.dec - temp_dec_ref
+prec_dec_anom_full <- prec.dec - prec_dec_ref
+
+# Anomalies for ND preceding JFM
+temp_nov_anom <- temp_nov_anom_full[, , i.d]
+prec_nov_anom <- prec_nov_anom_full[, , i.d]
+temp_dec_anom <- temp_dec_anom_full[, , i.d]
+prec_dec_anom <- prec_dec_anom_full[, , i.d]
+```
+
+### Anomalies in Nov-Dec preceding strongly negative JFM EAWR
+
+```{r}
+temp_nov_anom_pre_pos <- temp_nov_anom[, , pos_idx]
+temp_nov_anom_pre_neg <- temp_nov_anom[, , neg_idx]
+temp_dec_anom_pre_pos <- temp_dec_anom[, , pos_idx]
+temp_dec_anom_pre_neg <- temp_dec_anom[, , neg_idx]
+prec_nov_anom_pre_pos <- prec_nov_anom[, , pos_idx]
+prec_nov_anom_pre_neg <- prec_nov_anom[, , neg_idx]
+prec_dec_anom_pre_pos <- prec_dec_anom[, , pos_idx]
+prec_dec_anom_pre_neg <- prec_dec_anom[, , neg_idx]
+```
+
+### JFM RPC7 and index values
+
+```{r}
+# RPC7 values in those years (JFM preceding strong EAWR)
+rpc7_pre_pos <- rpc7[pos_idx]
+rpc7_pre_neg <- rpc7[neg_idx]
+rpc7_pre_pos
+rpc7_pre_neg
+
+# Official index values in those months (Nov. and Dec. preceding strong EAWR)
+eawr_pre_pos <- f5 |> 
+  filter(YEAR %in% c(1904, 1910, 1928, 1958, 1963)) |> 
+  filter(MONTH %in% c(11, 12))
+
+eawr_pre_neg <- f5 |> 
+  filter(YEAR %in% c(1914, 1950, 1954, 1969, 1983, 1987)) |> 
+  filter(MONTH %in% c(11, 12))
+
+eawr_pre_pos
+eawr_pre_neg
+```
+
+### Correlation of RPC7 with Nov. & Dec. with temperature and precipitation
+
+```{r}
+# Correlations temp and prec for nov and dec - entire period
+temp_nov_cor <- apply(temp.nov.800, c(1,2), function(z) {
+  cor(z, rpc7, use = "complete.obs")
+})
+
+temp_dec_cor <- apply(temp.dec.800, c(1,2), function(z) {
+  cor(z, rpc7, use = "complete.obs")
+})
+
+prec_nov_cor <- apply(prec.nov.800, c(1,2), function(z) {
+  cor(z, rpc7, use = "complete.obs")
+})
+
+prec_dec_cor <- apply(prec.dec.800, c(1,2), function(z) {
+  cor(z, rpc7, use = "complete.obs")
+})
+
+# Add p-values
+r_to_p <- function(r, n) {
+  t <- r * sqrt((n - 2) / (1 - r^2))
+  2 * pt(abs(t), df = n - 2, lower.tail = FALSE)
+}
+
+n <- length(rpc7)
+p_temp_nov_cor <- r_to_p(temp_nov_cor, n)
+p_temp_dec_cor <- r_to_p(temp_dec_cor, n)
+p_prec_nov_cor <- r_to_p(prec_nov_cor, n)
+p_prec_dec_cor <- r_to_p(prec_dec_cor, n)
+```
+
+### Correlation of real index JFM with temperature and precipitation in Nov. and Dec.
+
+```{r}
+# Correlations temp and prec for nov and dec with the real index (1950-2008)
+yrs.eawr.jfm <- eawr_jfm$YEAR
+
+idx.eawr.jfm <- which(yrs.list$jfm.800 %in% yrs.eawr.jfm)
+
+eawr_jfm_08 <- eawr_jfm |> 
+  filter(YEAR %in% 1950:2008)
+
+temp_nov_eawr_cor <- apply(temp.nov.800[, , idx.eawr.jfm], c(1,2), function(z) {
+  cor(z, eawr_jfm_08$INDEX, use = "complete.obs")
+})
+
+temp_dec_eawr_cor <- apply(temp.dec.800[, , idx.eawr.jfm], c(1,2), function(z) {
+  cor(z, eawr_jfm_08$INDEX, use = "complete.obs")
+})
+
+prec_nov_eawr_cor <- apply(prec.nov.800[, , idx.eawr.jfm], c(1,2), function(z) {
+  cor(z, eawr_jfm_08$INDEX, use = "complete.obs")
+})
+
+prec_dec_eawr_cor <- apply(prec.dec.800[, , idx.eawr.jfm], c(1,2), function(z) {
+  cor(z, eawr_jfm_08$INDEX, use = "complete.obs")
+})
+
+# Add p-values
+r_to_p <- function(r, n) {
+  t <- r * sqrt((n - 2) / (1 - r^2))
+  2 * pt(abs(t), df = n - 2, lower.tail = FALSE)
+}
+
+n <- length(idx.eawr.jfm)
+p_temp_nov_eawr_cor <- r_to_p(temp_nov_eawr_cor, n)
+p_temp_dec_eawr_cor <- r_to_p(temp_dec_eawr_cor, n)
+p_prec_nov_eawr_cor <- r_to_p(prec_nov_eawr_cor, n)
+p_prec_dec_eawr_cor <- r_to_p(prec_dec_eawr_cor, n)
+
+```
+
+### Revert lat
+
+```{r}
+temp_nov_cor_plot <- temp_nov_cor[, rev(1:length(lat_w))]
+temp_dec_cor_plot <- temp_dec_cor[, rev(1:length(lat_w))]
+prec_nov_cor_plot <- prec_nov_cor[, rev(1:length(lat_w))]
+prec_dec_cor_plot <- prec_dec_cor[, rev(1:length(lat_w))]
+
+p_temp_nov_cor_plot <- p_temp_nov_cor[, rev(1:length(lat_w))]
+p_temp_dec_cor_plot <- p_temp_dec_cor[, rev(1:length(lat_w))]
+p_prec_nov_cor_plot <- p_prec_nov_cor[, rev(1:length(lat_w))]
+p_prec_dec_cor_plot <- p_prec_dec_cor[, rev(1:length(lat_w))]
+
+temp_nov_eawr_cor_plot <- temp_nov_eawr_cor[, rev(1:length(lat_w))]
+temp_dec_eawr_cor_plot <- temp_dec_eawr_cor[, rev(1:length(lat_w))]
+prec_nov_eawr_cor_plot <- prec_nov_eawr_cor[, rev(1:length(lat_w))]
+prec_dec_eawr_cor_plot <- prec_dec_eawr_cor[, rev(1:length(lat_w))]
+
+p_temp_nov_eawr_cor_plot <- p_temp_nov_eawr_cor[, rev(1:length(lat_w))]
+p_temp_dec_eawr_cor_plot <- p_temp_dec_eawr_cor[, rev(1:length(lat_w))]
+p_prec_nov_eawr_cor_plot <- p_prec_nov_eawr_cor[, rev(1:length(lat_w))]
+p_prec_dec_eawr_cor_plot <- p_prec_dec_eawr_cor[, rev(1:length(lat_w))]
+```
+
+### Plot function - plot entire field >20°N again
+
+```{r}
+plot_eawr_nd <- function(x, y, z, title, cols, 
+                      key_label = expression("(" * italic(r) * ")"),
+                      ylim = c(20, 80), xlim = c(-180, 180),
+                      p = NULL, alpha = 0.05){ 
+
+  kx <- x >= xlim[1] & x <= xlim[2]
+  ky <- y  >= ylim[1] & y  <= ylim[2]
+  x <- x[kx]; y <- y[ky]; z <- z[kx, ky, drop = FALSE]
+  if (!is.null(p)) p <- p[kx, ky, drop = FALSE]
+  
+  levs <- fun_levels(z, n = 10)
+  
+  if (!is.null(p)) z[!(p < alpha) | is.na(p)] <- NA
+  
+  filled.contour(x, y, z, 
+                 levels = levs,
+                 col = cols,
+                 xlab = "Longitude [°E]",
+                 ylab = "Latitude [°N]",
+                 main = title,
+                 cex.main = 0.9,
+                 plot.axes = {
+                   axis(1)
+                   axis(2)
+                   map("world", interior = TRUE, add = TRUE)
+                 },
+                 key.axes = axis(4, at = levs),
+                 key.title = title(main = key_label,
+                                   cex.main = 0.8, line = 1)
+  )
+}
+```
+
+
+### Plot November and December anomalies for pos and neg years
+```{r}
+y_rev <- rev(lat_w)
+rev_lat <- function(a) a[, rev(seq_along(lat_w)), , drop = FALSE]
+
+# Nov/Dec calendar years preceding the strong JFM winters
+yrs_pos <- yrs.list$jfm.800[pos_idx] - 1
+yrs_neg <- yrs.list$jfm.800[neg_idx] - 1
+
+sets <- list(
+  temp_nov_pos = list(arr = temp_nov_anom_pre_pos, yrs = yrs_pos, var = "Temperature",   mon = "November", phase = "positive", cols = col_temp, key = "[K]"),
+  temp_nov_neg = list(arr = temp_nov_anom_pre_neg, yrs = yrs_neg, var = "Temperature",   mon = "November", phase = "negative", cols = col_temp, key = "[K]"),
+  temp_dec_pos = list(arr = temp_dec_anom_pre_pos, yrs = yrs_pos, var = "Temperature",   mon = "December", phase = "positive", cols = col_temp, key = "[K]"),
+  temp_dec_neg = list(arr = temp_dec_anom_pre_neg, yrs = yrs_neg, var = "Temperature",   mon = "December", phase = "negative", cols = col_temp, key = "[K]"),
+  prec_nov_pos = list(arr = prec_nov_anom_pre_pos, yrs = yrs_pos, var = "Precipitation", mon = "November", phase = "positive", cols = col_prec, key = "[mm/month]"),
+  prec_nov_neg = list(arr = prec_nov_anom_pre_neg, yrs = yrs_neg, var = "Precipitation", mon = "November", phase = "negative", cols = col_prec, key = "[mm/month]"),
+  prec_dec_pos = list(arr = prec_dec_anom_pre_pos, yrs = yrs_pos, var = "Precipitation", mon = "December", phase = "positive", cols = col_prec, key = "[mm/month]"),
+  prec_dec_neg = list(arr = prec_dec_anom_pre_neg, yrs = yrs_neg, var = "Precipitation", mon = "December", phase = "negative", cols = col_prec, key = "[mm/month]")
+)
+
+for (nm in names(sets)) {
+  s   <- sets[[nm]]
+  arr <- rev_lat(s$arr)                              # lat increasing, matches y_rev
+  stopifnot(dim(arr)[3] == length(s$yrs))
+
+  pdf(sprintf("eawr_nd_anom_%s.pdf", nm), width = 8, height = 6)
+
+  # one page per year
+  for (i in seq_along(s$yrs)) {
+    plot_eawr_nd(x, y_rev, arr[, , i],
+                 title = sprintf("%s %s anomalies, %d \n(before %s EAWR in JFM %d)",
+                                 s$mon, s$var, s$yrs[i], s$phase, s$yrs[i] + 1),
+                 cols = s$cols, key_label = s$key)
+  }
+
+  # last page: composite
+  comp <- apply(arr, c(1, 2), mean, na.rm = TRUE)
+  plot_eawr_nd(x, y_rev, comp,
+               title = sprintf("%s %s anomalies, composite of %d winters \npreceding %s EAWR",
+                               s$mon, s$var, length(s$yrs), s$phase),
+               cols = s$cols, key_label = s$key)
+
+  dev.off()
+}
+```
+
+
+### Plot Nov Prec Cor with RPC7
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = prec_nov_cor_plot,
+          title = "Correlation of the November Precipitation with the JFM RPC7",
+          cols = col_prec,
+          p = p_prec_nov_cor_plot)
+```
+
+### Plot Dec Prec Cor with RPC7
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = prec_dec_cor_plot,
+          title = "Correlation of the December Precipitation with the JFM RPC7",
+          cols = col_prec,
+          p = p_prec_dec_cor_plot)
+```
+
+### Plot Nov Temp Cor with RPC7
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = temp_nov_cor_plot,
+          title = "Correlation of the November Temperature with the JFM RPC7",
+          cols = col_temp,
+          p = p_temp_nov_cor_plot)
+```
+
+### Plot Dec Temp Cor with RPC7
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = temp_dec_cor_plot,
+          title = "Correlation of the December Temperature with the JFM RPC7",
+          cols = col_temp,
+          p = p_temp_dec_cor_plot)
+```
+
+# Plot Nov Prec with EAWR index
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = prec_nov_eawr_cor_plot,
+          title = "Correlation of the November Precipitation with the JFM EAWR index",
+          cols = col_prec,
+          p = p_prec_nov_eawr_cor_plot)
+
+```
+
+### Plot Dec Prec Cor with EAWR
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = prec_dec_eawr_cor_plot,
+          title = "Correlation of the December Precipitation with the JFM EAWR Index",
+          cols = col_prec,
+          p = p_prec_dec_eawr_cor_plot)
+```
+
+### Plot Nov Temp Cor with EAWR Index
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = temp_nov_eawr_cor_plot,
+          title = "Correlation of the November Temperature with the JFM EAWR Index",
+          cols = col_temp,
+          p = p_temp_nov_eawr_cor_plot)
+```
+
+### Plot Dec Temp Cor with EAWR Index
+
+```{r}
+plot_eawr_nd(x = x,
+          y = y_rev,
+          z = temp_dec_eawr_cor_plot,
+          title = "Correlation of the December Temperature with the JFM EAWR Index",
+          cols = col_temp,
+          p = p_temp_dec_eawr_cor_plot)
+```
+
+## Close netcdf
+
+```{r}
+nc_close(f1)
+nc_close(f3)
+nc_close(f4)
+```
