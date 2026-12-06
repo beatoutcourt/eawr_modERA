@@ -20,3 +20,6 @@ Contains only plots for the period 1800-2008
 * temp: Temperature
 * neg: Negative EA/WR years
 * pos: Positive EA/WR years
+
+## Poster
+Poster plots as pdf files
