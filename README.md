@@ -16,7 +16,7 @@ ModE-RA: the data sets used are the 500 hPa geopotential height, precipitation, 
 https://doi.org/10.25921/e9ww-z810
 
 EA/WR official index: Historical index (January 1950 - October 2026)
-https://www.cpc.ncep.noaa.gov/data/teledoc/eawruss.shtml
+https://ftp.cpc.ncep.noaa.gov/wd52dg/data/indices/eawr_index.tim
 
 The version of the data set used for this analysis is also stored in the **Data** folder.
 
