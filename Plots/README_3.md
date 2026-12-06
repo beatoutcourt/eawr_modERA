@@ -3,7 +3,7 @@
 ## Analysis
 Contains the plots automatically created in the ***full*** version (R_files/eawr_modera_full.Rmd)
 
-### Principal Component Analysis files
+### Principal Component Analysis (PCA)
 *   pc: Principal Component
 *   rpc: Rotated Principal Component
 *   djf: December-January-February
