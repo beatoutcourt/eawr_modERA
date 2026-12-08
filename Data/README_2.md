@@ -1,7 +1,7 @@
 # Data
 ## ModE-RA data, 1421-2008:
 * 500 hPa geopotential height
-* 2m air temperature
+* 2m air temperature (only needed for the ***full*** analysis)
 * Precipitation
 Permanent link: https://doi.org/10.25921/e9ww-z810
 
