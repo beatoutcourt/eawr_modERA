@@ -12,6 +12,5 @@ This repository contains the following folders:
 ## Use of AI
 Anthropic Claude (Sonnet 5.5) and OpenAI (GPT-6) were used as supports for coding purposes (mostly to render the code more efficient) and for grammar/spelling correction. The accuracy of all results was verified manually.
 
-## Contacts
-Bea Cheda
+## Contact
 bea.cheda@students.unibe.ch
